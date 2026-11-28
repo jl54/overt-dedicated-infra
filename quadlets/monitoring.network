@@ -1,0 +1,5 @@
+[Unit]
+Description=Monitoring network
+
+[Network]
+NetworkName=monitoring

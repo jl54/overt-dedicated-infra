@@ -1,0 +1,17 @@
+[Unit]
+Description=Loki container
+
+[Container]
+Image=docker.io/grafana/loki:3.7.0
+Pod=monitoring.pod
+ContainerName=loki
+Exec=-config.file=/mnt/config/loki-config.yaml
+Volume=%h/projects/monitoring/loki-local-config.yaml:/mnt/config/loki-config.yaml:Z
+Volume=loki-data.volume:/loki
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+

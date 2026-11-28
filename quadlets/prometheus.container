@@ -1,0 +1,16 @@
+[Unit]
+Description=Prometheus
+
+[Container]
+Image=docker.io/prom/prometheus:v3
+Pod=monitoring.pod
+ContainerName=prometheus
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=30d --web.listen-address=127.0.0.1:9090 --web.enable-remote-write-receiver
+Volume=%h/projects/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+Volume=prometheus-data.volume:/prometheus
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

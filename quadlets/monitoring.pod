@@ -1,0 +1,11 @@
+[Unit]
+Description=Monitoring pod
+
+[Pod]
+PodName=monitoring
+Network=caddy.network:alias=monitoring-public
+Network=monitoring.network
+
+[Install]
+WantedBy=default.target
+

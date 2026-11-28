@@ -1,0 +1,5 @@
+[Unit]
+Description=Loki data volume
+
+[Volume]
+VolumeName=loki-data

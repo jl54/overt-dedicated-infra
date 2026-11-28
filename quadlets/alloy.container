@@ -1,0 +1,16 @@
+[Unit]
+Description=Alloy container
+
+[Container]
+Image=docker.io/grafana/alloy:latest
+Pod=monitoring.pod
+ContainerName=alloy
+Exec=run '--server.http.listen-addr=0.0.0.0:12345' '--storage.path=/var/lib/alloy/data' /etc/alloy/config.alloy
+Volume=%h/projects/monitoring/config.alloy:/etc/alloy/config.alloy:Z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+
