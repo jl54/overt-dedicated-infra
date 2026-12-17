@@ -8,10 +8,13 @@ EnvironmentFile=%h/projects/caddy/.env
 PublishPort=8080:80
 PublishPort=8443:443
 PublishPort=8443:443/udp
+# Prometheus metrics (http://:9180 site in the Caddyfile), scraped by Alloy
+PublishPort=127.0.0.1:9180:9180
 Volume=caddy-config.volume:/config
 Volume=caddy-data.volume:/data
 Volume=%h/projects/caddy/Caddyfile:/etc/caddy/Caddyfile:Z
 Network=caddy.network
+LogDriver=journald
 
 [Service]
 Restart=always

@@ -5,9 +5,13 @@ Description=Prometheus
 Image=docker.io/prom/prometheus:v3
 Pod=monitoring.pod
 ContainerName=prometheus
-Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=30d --web.listen-address=127.0.0.1:9090 --web.enable-remote-write-receiver
-Volume=%h/projects/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+# Listens on all pod interfaces so the published 127.0.0.1:9090 port reaches it
+# (Alloy remote-writes through it). Containers on the caddy network can reach
+# it too, but nothing outside the host can.
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=30d --web.listen-address=:9090 --web.enable-remote-write-receiver
+Volume=%h/.config/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
 Volume=prometheus-data.volume:/prometheus
+LogDriver=journald
 
 [Service]
 Restart=always

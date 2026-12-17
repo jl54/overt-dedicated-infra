@@ -5,6 +5,7 @@ Description=jonasluethi.com web app
 Image=ghcr.io/jl54/jonasluethi-web:latest
 ContainerName=jonasluethi-web
 Pod=jonasluethiweb.pod
+LogDriver=journald
 
 [Service]
 Restart=always

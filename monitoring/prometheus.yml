@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 15s
+
+# Host, container, Caddy and Alloy metrics arrive from the native Alloy
+# service via remote write (--web.enable-remote-write-receiver). The jobs
+# below only cover the monitoring pod itself.
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["localhost:3100"]
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["localhost:3000"]

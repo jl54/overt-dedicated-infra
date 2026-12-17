@@ -1,0 +1,197 @@
+// Grafana Alloy, running natively on the host as the RPM-packaged alloy.service
+// (installed and updated by deploy-alloy.sh). It collects:
+//   - host metrics (built-in node_exporter)
+//   - rootless podman container metrics (podman-exporter quadlet on 127.0.0.1:9882)
+//   - Caddy metrics (caddy container, published on 127.0.0.1:9180)
+//   - all logs from the systemd journal: host services and, through podman's
+//     journald log driver, every container
+// and pushes them to Prometheus and Loki in the rootless monitoring pod, which
+// publishes both on the host's loopback interface.
+
+logging {
+	level  = "info"
+	format = "logfmt"
+}
+
+// ---------------------------------------------------------------------------
+// Metrics
+// ---------------------------------------------------------------------------
+
+prometheus.remote_write "local" {
+	endpoint {
+		url = "http://127.0.0.1:9090/api/v1/write"
+	}
+}
+
+prometheus.exporter.unix "host" {
+	// Failed/active systemd units (system manager only; rootless user units are
+	// covered by the podman exporter).
+	enable_collectors = ["systemd"]
+
+	filesystem {
+		// Defaults plus podman's storage, so only real filesystems are reported.
+		mount_points_exclude = "^/(dev|proc|run/credentials/.+|sys|var/lib/containers/storage/.+|home/[^/]+/\\.local/share/containers/storage/.+)($|/)"
+	}
+
+	netclass {
+		ignored_devices = "^(veth.*|podman[0-9]*|cni.*|tap.*)$"
+	}
+
+	netdev {
+		device_exclude = "^(veth.*|podman[0-9]*|cni.*|tap.*)$"
+	}
+}
+
+discovery.relabel "node" {
+	targets = prometheus.exporter.unix.host.targets
+
+	rule {
+		target_label = "instance"
+		replacement  = constants.hostname
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "node"
+	}
+}
+
+prometheus.scrape "node" {
+	targets         = discovery.relabel.node.output
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.scrape "podman" {
+	targets = [{
+		"__address__" = "127.0.0.1:9882",
+		"instance"    = constants.hostname,
+	}]
+	job_name        = "podman"
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.scrape "caddy" {
+	targets = [{
+		"__address__" = "127.0.0.1:9180",
+		"instance"    = constants.hostname,
+	}]
+	job_name        = "caddy"
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.exporter.self "alloy" { }
+
+discovery.relabel "alloy" {
+	targets = prometheus.exporter.self.alloy.targets
+
+	rule {
+		target_label = "instance"
+		replacement  = constants.hostname
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "alloy"
+	}
+}
+
+prometheus.scrape "alloy" {
+	targets         = discovery.relabel.alloy.output
+	scrape_interval = "15s"
+	forward_to      = [prometheus.remote_write.local.receiver]
+}
+
+// ---------------------------------------------------------------------------
+// Logs
+// ---------------------------------------------------------------------------
+
+loki.write "local" {
+	endpoint {
+		url = "http://127.0.0.1:3100/loki/api/v1/push"
+	}
+}
+
+loki.relabel "journal" {
+	forward_to = []
+
+	// System services, e.g. sshd.service (rootless user services show up as user@<uid>.service)
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		target_label  = "unit"
+	}
+
+	// Rootless user services, e.g. caddy.service generated from caddy.container
+	rule {
+		source_labels = ["__journal__systemd_user_unit"]
+		target_label  = "user_unit"
+	}
+
+	// Set by podman's journald log driver (ContainerName= in the quadlet)
+	rule {
+		source_labels = ["__journal_container_name"]
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__journal_syslog_identifier"]
+		target_label  = "syslog_identifier"
+	}
+
+	rule {
+		source_labels = ["__journal_priority_keyword"]
+		target_label  = "level"
+	}
+}
+
+// Reads /var/log/journal and /run/log/journal. The alloy user needs to be in
+// the systemd-journal group (deploy-alloy.sh takes care of that) to read the
+// system journal and the rootless user's journal with the container logs.
+loki.source.journal "journal" {
+	max_age       = "12h"
+	relabel_rules = loki.relabel.journal.rules
+	labels        = {
+		job      = "systemd-journal",
+		instance = constants.hostname,
+	}
+	forward_to = [loki.process.journal.receiver]
+}
+
+loki.process "journal" {
+	forward_to = [loki.write.local.receiver]
+
+	// Podman's journald log driver maps stdout to "info" and stderr to "err",
+	// which says nothing about severity (Caddy logs everything to stderr). For
+	// container lines, use the level the application wrote into the line itself
+	// (JSON like Caddy, or logfmt like Grafana/Loki/Prometheus) instead.
+	stage.match {
+		selector = "{container=~\".+\"}"
+
+		stage.label_drop {
+			values = ["level"]
+		}
+
+		stage.logfmt {
+			mapping = {"level" = ""}
+		}
+
+		stage.json {
+			expressions = {"level" = ""}
+		}
+
+		stage.labels {
+			values = {"level" = ""}
+		}
+
+		// Lines without a parsable level would otherwise end up with level="".
+		stage.match {
+			selector = "{container=~\".+\", level=\"\"}"
+
+			stage.label_drop {
+				values = ["level"]
+			}
+		}
+	}
+}

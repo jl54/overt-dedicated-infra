@@ -5,7 +5,9 @@ Description=Monitoring pod
 PodName=monitoring
 Network=caddy.network:alias=monitoring-public
 Network=monitoring.network
+# Ingest endpoints for the native Alloy service, on the host's loopback only
+PublishPort=127.0.0.1:9090:9090
+PublishPort=127.0.0.1:3100:3100
 
 [Install]
 WantedBy=default.target
-

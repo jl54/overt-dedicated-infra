@@ -1,0 +1,24 @@
+[Unit]
+Description=Prometheus exporter for the rootless podman containers
+# Talks to this user's podman API socket; Requires= starts it on demand
+Requires=podman.socket
+After=podman.socket
+
+[Container]
+Image=quay.io/navidys/prometheus-podman-exporter:v2.0.0
+ContainerName=podman-exporter
+# Host network + loopback listener so the native Alloy service can scrape it
+# on 127.0.0.1:9882 without exposing it publicly
+Network=host
+UserNS=keep-id:uid=65534
+SecurityLabelType=container_runtime_t
+Environment=CONTAINER_HOST=unix:///run/podman/podman.sock
+Volume=%t/podman/podman.sock:/run/podman/podman.sock
+Exec=--collector.enable-all --collector.enhance-metrics --web.listen-address=127.0.0.1:9882
+LogDriver=journald
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
